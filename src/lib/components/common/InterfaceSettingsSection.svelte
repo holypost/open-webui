@@ -16,14 +16,19 @@
 		label={title}
 		summary={configured ? `${configured} ${$i18n.t('settings configured')}` : ''}
 	>
-		<div class="flex flex-col gap-2">
+		<div
+			class="flex flex-col divide-y divide-base-200/80 dark:divide-base-800/80 [&>div]:-mx-2 [&>div]:rounded-lg [&>div]:px-2 [&>div]:py-2.5 [&>div]:transition-colors [&>div]:hover:bg-base-1000/[0.04] [&>div]:focus-within:bg-base-1000/[0.04] dark:[&>div]:hover:bg-base-0/[0.06] dark:[&>div]:focus-within:bg-base-0/[0.06]"
+		>
 			<slot />
 		</div>
 	</ModelSettingsSection>
 {:else}
-	<!-- Flat, the heading and rows stay direct items of the settings column. -->
-	<div class="contents">
+	<div>
 		<h3 class={headingClass}>{title}</h3>
-		<slot />
+		<div
+			class="flex flex-col divide-y divide-base-200/80 dark:divide-base-800/80 [&>div]:-mx-2 [&>div]:rounded-lg [&>div]:px-2 [&>div]:py-2.5 [&>div]:transition-colors [&>div]:hover:bg-base-1000/[0.04] [&>div]:focus-within:bg-base-1000/[0.04] dark:[&>div]:hover:bg-base-0/[0.06] dark:[&>div]:focus-within:bg-base-0/[0.06]"
+		>
+			<slot />
+		</div>
 	</div>
 {/if}

@@ -11,7 +11,9 @@
 		</h3>
 	{/if}
 
-	<div class="flex flex-col gap-2">
+	<div
+		class="flex flex-col divide-y divide-base-200/80 dark:divide-base-800/80"
+	>
 		<slot />
 	</div>
 </section>
