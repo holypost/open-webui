@@ -1,5 +1,5 @@
 <script lang="ts">
-	import WorkspaceRedirect from '$lib/components/workspace/WorkspaceRedirect.svelte';
+	import WorkspaceHome from '$lib/components/workspace/WorkspaceHome.svelte';
 </script>
 
-<WorkspaceRedirect />
+<WorkspaceHome />

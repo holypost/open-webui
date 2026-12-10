@@ -74,7 +74,7 @@
 		'/automations': () => import('$lib/components/automations/Automations.svelte'),
 		'/automations/:id': () => import('$lib/components/automations/Automation.svelte'),
 		'/calendar': () => import('$lib/components/calendar/Calendar.svelte'),
-		'/workspace': () => import('$lib/components/workspace/WorkspaceRedirect.svelte'),
+		'/workspace': () => import('$lib/components/workspace/WorkspaceHome.svelte'),
 		'/workspace/models': () => import('$lib/components/workspace/Models.svelte'),
 		'/workspace/models/create': () => import('$lib/components/workspace/Models/CreateModel.svelte'),
 		'/workspace/models/edit': () => import('$lib/components/workspace/Models/EditModel.svelte'),

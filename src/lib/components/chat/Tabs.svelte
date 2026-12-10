@@ -830,7 +830,7 @@
 			(tab) =>
 				(tab.href && pageTabKey(new URL(tab.href, location.origin)) === pageTabKey(url)) ||
 				(tab.kind === 'chat' && tab.chatId && url.pathname === `/c/${tab.chatId}`) ||
-				(url.pathname === '/workspace' && tab.href?.startsWith('/workspace/'))
+				(url.pathname === '/workspace' && tab.href?.startsWith('/workspace'))
 		);
 	// A folder's tabs are not there yet while the chat being left is still shown.
 	const isPanelViewReady = (id: string | null, entry: ChatViewEntry | null) =>
@@ -856,11 +856,7 @@
 		const existing = findPageTab(url);
 		if (existing) {
 			selectTab(existing.id);
-			if (
-				existing.kind === 'page' &&
-				existing.href !== request.href &&
-				url.pathname !== '/workspace'
-			)
+			if (existing.kind === 'page' && existing.href !== request.href)
 				void navigatePageTab(existing.id, request.href);
 		} else openPanel(createPageTab(request), request.inSplit);
 	};
