@@ -106,6 +106,7 @@
 	import { acquireWakeLock } from '$lib/utils/wakeLock';
 	import { routeAvatarAnimation } from '$lib/utils/voice-avatar';
 	import {
+		asideRecordKey,
 		createTemporaryChatId,
 		folderSessionId,
 		isSavedChatId,
@@ -212,7 +213,10 @@
 		!embedded && $page.route.id === '/(app)/teams/[id]' ? ($page.params.id ?? null) : null;
 	$: mainTeam = $teams.find((team) => team.id === mainTeamId);
 	// Unsaved chats have no /c/ page, so they keep the new-chat address set by initNewChat.
-	$: if (isSavedChatId($chatId)) mainChatHref = `/c/${$chatId}`;
+	$: if (isSavedChatId($chatId)) {
+		mainChatHref = `/c/${$chatId}`;
+		asideRecordId = localStorage.getItem(asideRecordKey($chatId)) ?? '';
+	}
 	export let embedded = false;
 	export let tabbed = false;
 	// A chat in a background tab must not take focus, or focusing it makes it the active tab.
@@ -222,6 +226,18 @@
 	const audioQueue = embedded ? writable<AudioQueue | null>(null) : _audioQueue;
 	const temporaryChat = embedded ? writable(false) : _temporaryChat;
 	export const isTemporary = () => get(temporaryChat);
+	let asideArmed = false;
+	let asideIncludeContext = true;
+	let asideRecordId = '';
+	let asideQuiet = false;
+	let asideSession: {
+		parentId: string;
+		recordId: string | null;
+		includeContext: boolean;
+		parentMessages: { role: string; content: string }[];
+		parentHistory: { currentId: string | null; messages: Record<string, any> };
+		parentChat: any;
+	} | null = null;
 	const isTemporaryEnforced = () =>
 		$user?.role !== 'admin' &&
 		!!$user?.permissions?.chat?.temporary &&
@@ -980,7 +996,7 @@
 
 	const saveChatVariables = async (values) => {
 		chatVariables = { ...chatVariables, ...values };
-		if (isShared) return;
+		if (asideSession || asideQuiet || isShared) return;
 
 		if ($chatId && !$temporaryChat && !isTemporaryChatId($chatId)) {
 			const res = await updateChatById(localStorage.token, $chatId, {}, chatVariables).catch(
@@ -3626,6 +3642,7 @@
 	// The history of a chat shown from the cache, until the server's copy replaces it.
 	let cachedHistory: typeof history | null = null;
 	const loadChat = async (signal = startChatLoad(), fresh: any = null) => {
+		if (asideSession || asideQuiet) return history;
 		const switching = chatIdProp && chatIdProp !== $chatId;
 		const activeRunIds = runIds;
 		const targetId = chatIdProp || $chatId;
@@ -4641,8 +4658,78 @@
 			return { status: 'rejected' as const };
 		}
 
+		if (asideSession) await persistAside(history);
 		return await sendMessage(history, userMessageId, {
 			modelId: bridgeRequest?.modelId ?? null
+		});
+	};
+
+	const beginAside = () => {
+		if (asideSession || !asideArmed || !isSavedChatId($chatId) || !$socket?.id) return;
+		const parentId = $chatId;
+		asideSession = {
+			parentId,
+			recordId: localStorage.getItem(asideRecordKey(parentId)),
+			includeContext: asideIncludeContext,
+			parentMessages: createMessagesList(history, history.currentId).map((message) => ({
+				role: message.role,
+				content:
+					(typeof message.content === 'string' && message.content) ||
+					getOutputText(message.output) ||
+					''
+			})),
+			parentHistory: structuredClone(history),
+			parentChat: chat
+		};
+		history = { messages: {}, currentId: null };
+		temporaryChat.set(true);
+		chatId.set(createTemporaryChatId($socket.id));
+	};
+
+	const persistAside = async (asideHistory) => {
+		if (!asideSession) return;
+		const messages = createMessagesList(asideHistory, asideHistory.currentId);
+		const title = String(messages.find((message) => message.role === 'user')?.content ?? '旁路').slice(
+			0,
+			80
+		);
+		if (!asideSession.recordId) {
+			const created = await createNewChat(
+				localStorage.token,
+				{
+					title,
+					aside_parent_id: asideSession.parentId,
+					history: asideHistory,
+					messages,
+					models: selectedModels
+				},
+				null
+			);
+			if (!created?.id) return;
+			asideSession.recordId = created.id;
+			asideSession = asideSession;
+			localStorage.setItem(asideRecordKey(asideSession.parentId), created.id);
+			asideRecordId = created.id;
+			return;
+		}
+		await updateChatById(localStorage.token, asideSession.recordId, {
+			history: asideHistory,
+			messages,
+			title
+		});
+	};
+
+	const returnFromAside = () => {
+		const session = asideSession;
+		if (!session) return;
+		asideQuiet = true;
+		history = session.parentHistory;
+		chat = session.parentChat;
+		chatId.set(session.parentId);
+		temporaryChat.set(false);
+		asideSession = null;
+		tick().then(() => {
+			asideQuiet = false;
 		});
 	};
 
@@ -5222,6 +5309,7 @@
 		files = [];
 		messageInput?.setText('');
 
+		beginAside();
 		return (
 			(await submitPrompt(userPrompt, _files, bridgeRequest)) ?? {
 				status: 'rejected'
@@ -5523,6 +5611,7 @@
 			});
 		}
 
+		if (asideSession) asideSession.includeContext = asideIncludeContext;
 		const stream =
 			model?.info?.params?.stream_response ??
 			params?.stream_response ??
@@ -5595,6 +5684,18 @@
 					(message) =>
 						message?.role === 'user' || message?.content?.trim() || message?.output?.length
 				);
+			if (asideSession?.includeContext && asideSession.parentMessages.length) {
+				const system = messages.filter((message) => message.role === 'system');
+				const rest = messages.filter((message) => message.role !== 'system');
+				messages = [
+					...system,
+					...asideSession.parentMessages.map((message) => ({
+						role: message.role,
+						content: message.content
+					})),
+					...rest
+				];
+			}
 		}
 
 		const toolIds = [...selectedToolIds];
@@ -6109,7 +6210,7 @@
 	};
 
 	const saveChatHandler = async (_chatId, history) => {
-		if (isShared) return;
+		if (asideSession || asideQuiet || isShared) return;
 		if ($chatId == _chatId) {
 			if (!$temporaryChat) {
 				chat = await updateChatById(localStorage.token, _chatId, {
@@ -6130,6 +6231,7 @@
 	};
 
 	const saveControls = async (models: string[] | null = null) => {
+		if (asideSession || asideQuiet) return;
 		if (isShared && !chat?.write_access) return;
 		if (!$chatId || $temporaryChat || chat?.id !== $chatId) return;
 		// Model choices are passed explicitly; automatic fallbacks must not be saved.
@@ -6860,6 +6962,37 @@
 										? 'z-0'
 										: 'z-10'}"
 								>
+									{#if asideSession || isSavedChatId(chatIdProp || $chatId)}
+										<div class="flex flex-wrap items-center gap-3 px-2 pb-1 text-xs text-base-500">
+											{#if asideSession}
+												<button type="button" data-aside-return on:click={returnFromAside}>
+													{$i18n.t('返回主对话')}
+												</button>
+											{:else}
+												<label class="flex items-center gap-1">
+													<input type="checkbox" data-aside-toggle bind:checked={asideArmed} />
+													{$i18n.t('旁路')}
+												</label>
+												{#if asideRecordId}
+													<button
+														type="button"
+														data-aside-open
+														on:click={() => goto(`/c/${asideRecordId}`)}
+													>
+														{$i18n.t('打开旁路记录')}
+													</button>
+												{/if}
+											{/if}
+											<label class="flex items-center gap-1">
+												<input
+													type="checkbox"
+													data-aside-context
+													bind:checked={asideIncludeContext}
+												/>
+												{$i18n.t('读取主对话上下文')}
+											</label>
+										</div>
+									{/if}
 									<MessageInput
 										{selectedMachineId}
 										machineSelectionEnabled={!machineFixed}

@@ -27,3 +27,5 @@ export const folderSessionId = (folderId: string, userId: string) =>
 
 export const isFolderSessionId = (id: string | null | undefined) =>
 	!!id && id.startsWith(FOLDER_SESSION_ID_PREFIX);
+
+export const asideRecordKey = (parentChatId: string) => `aside:${parentChatId}`;
