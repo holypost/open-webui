@@ -21,7 +21,7 @@
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
-	import { baseModels, user, config, settings } from '$lib/stores';
+	import { baseModels, user, config, settings, machines } from '$lib/stores';
 	import { getModels } from '$lib/apis';
 	import ModelSelector from '$lib/components/chat/ModelSelector/Selector.svelte';
 	import FolderOpen from '$lib/components/icons/FolderOpen.svelte';
@@ -33,6 +33,7 @@
 	import Knowledge from '$lib/components/workspace/Models/Knowledge.svelte';
 	import { getFolderById } from '$lib/apis/folders';
 	import { machineIdOf } from '$lib/utils/machines';
+	import { getMachines, resolveMachineTarget, setCwd } from '$lib/apis/machines';
 	const i18n = getContext<Writable<I18n>>('i18n');
 
 	export let show = false;
@@ -132,6 +133,23 @@
 			return;
 		}
 
+		let workingDirectory = data.machine_id ? data.working_directory.trim() || null : null;
+		const listed = await getMachines(localStorage.token);
+		const local = listed.some(
+			(item) => item.id === data.machine_id && item.url?.startsWith('local://')
+		);
+		if (workingDirectory && local) {
+			const target = resolveMachineTarget(data.machine_id, $machines ?? [], localStorage.token, {});
+			const entered = target ? await setCwd(target, workingDirectory) : null;
+			if (!entered?.cwd) {
+				toast.error($i18n.t('Working directory is unavailable. Check the machine and path.'));
+				loading = false;
+				return;
+			}
+			workingDirectory = entered.cwd;
+			data.working_directory = entered.cwd;
+		}
+
 		const saved = await onSubmit({
 			name,
 			meta,
@@ -140,7 +158,7 @@
 				description: data.description.trim(),
 				model_ids: data.model_ids,
 				machine_id: data.machine_id || null,
-				working_directory: data.machine_id ? data.working_directory.trim() || null : null,
+				working_directory: workingDirectory,
 				system_prompt: data.system_prompt,
 				files: data.files
 			},
@@ -638,7 +656,27 @@
 						initialDirectory={data.working_directory || null}
 						manageFileRequests={false}
 						showTerminalDock={false}
-						onSelectDirectory={(path) => {
+						onSelectDirectory={async (path) => {
+							const listed = await getMachines(localStorage.token);
+							const local = listed.some(
+								(item) => item.id === data.machine_id && item.url?.startsWith('local://')
+							);
+							if (local) {
+								const target = resolveMachineTarget(
+									data.machine_id,
+									$machines ?? [],
+									localStorage.token,
+									{}
+								);
+								const entered = target ? await setCwd(target, path) : null;
+								if (!entered?.cwd) {
+									toast.error(
+										$i18n.t('Working directory is unavailable. Check the machine and path.')
+									);
+									return;
+								}
+								path = entered.cwd;
+							}
 							data.working_directory = path;
 							showDirectoryPicker = false;
 						}}

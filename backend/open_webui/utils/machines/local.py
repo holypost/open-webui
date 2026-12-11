@@ -82,7 +82,11 @@ class LocalHost:
             '-I',
             '-S',
             '-c',
-            "import os\nos.closerange(3, os.sysconf('SC_OPEN_MAX'))\nos.execlp('sh', 'sh', '-s')\n",
+            # macOS reports SC_OPEN_MAX as 2**63-1, and closerange rejects that.
+            "import os\n"
+            "limit = os.sysconf('SC_OPEN_MAX')\n"
+            "os.closerange(3, limit if limit < 65536 else 65536)\n"
+            "os.execlp('sh', 'sh', '-s')\n",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,

@@ -262,6 +262,30 @@ async def get_active_folders(
     return results[:3]
 
 
+async def bind_local_directory(data):
+    """A folder on this computer stores the path a shell prints, and refuses one it cannot enter."""
+    if not isinstance(data, dict):
+        return data
+    directory = data.get('working_directory')
+    machine_id = data.get('machine_id')
+    if not isinstance(directory, str) or not directory.strip() or not machine_id:
+        return data
+    from open_webui.utils.machines.managed import kind, list_connections
+
+    connection = next((item for item in await list_connections() if item.get('id') == machine_id), None)
+    if connection is None or kind(connection) != 'local':
+        return data
+    # sh `pwd` prints the physical path. /files/cwd echoes /tmp when the directory is /private/tmp.
+    path = os.path.realpath(directory.strip())
+    if not os.path.isdir(path) or not os.access(path, os.X_OK):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail='Working directory is unavailable. Check the machine connection and path.',
+        )
+    data['working_directory'] = path
+    return data
+
+
 # Create Folder
 
 
@@ -317,6 +341,7 @@ async def create_folder(
                     )
             # Create as the folder owner's subfolder (keep tree consistent)
             try:
+                await bind_local_directory(form_data.data)
                 folder = await Folders.insert_new_folder(parent.user_id, form_data, form_data.parent_id, db=db)
                 await publish_event(
                     request,
@@ -326,6 +351,8 @@ async def create_folder(
                     data={'name': folder.name, 'parent_id': folder.parent_id, 'owner_id': folder.user_id},
                 )
                 return folder
+            except HTTPException:
+                raise
             except Exception as e:
                 log.exception(e)
                 raise HTTPException(
@@ -334,6 +361,7 @@ async def create_folder(
                 )
 
     try:
+        await bind_local_directory(form_data.data)
         folder = await Folders.insert_new_folder(user.id, form_data, form_data.parent_id, db=db)
         await publish_event(
             request,
@@ -343,6 +371,8 @@ async def create_folder(
             data={'name': folder.name, 'parent_id': folder.parent_id, 'owner_id': folder.user_id},
         )
         return folder
+    except HTTPException:
+        raise
     except Exception as e:
         log.exception(e)
         log.error('Error creating folder')
@@ -516,6 +546,7 @@ async def update_folder_name_by_id(
 
         try:
             old_statuses = task_statuses(folder.meta)
+            await bind_local_directory(form_data.data)
             folder = await Folders.update_folder_by_id_and_user_id(id, folder.user_id, form_data, db=db)
             if form_data.meta and 'statuses' in form_data.meta:
                 # Tasks on a removed status move to the nearest one left.
@@ -528,6 +559,8 @@ async def update_folder_name_by_id(
                 data={'name': folder.name},
             )
             return folder
+        except HTTPException:
+            raise
         except Exception as e:
             log.exception(e)
             log.error(f'Error updating folder: {id}')
