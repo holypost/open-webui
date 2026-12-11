@@ -4669,7 +4669,7 @@
 		const parentId = $chatId;
 		asideSession = {
 			parentId,
-			recordId: localStorage.getItem(asideRecordKey(parentId)),
+			recordId: null,
 			includeContext: asideIncludeContext,
 			parentMessages: createMessagesList(history, history.currentId).map((message) => ({
 				role: message.role,
@@ -4722,6 +4722,13 @@
 	const returnFromAside = () => {
 		const session = asideSession;
 		if (!session) return;
+		const tempId = $chatId;
+		// The aside reply is still running. Leaving it set keeps the parent composer on Stop.
+		generating = false;
+		generationController?.abort();
+		generationController = null;
+		runIds = null;
+		if (isTemporaryChatId(tempId)) cancelRunsByChatId(localStorage.token, tempId).catch(() => null);
 		asideQuiet = true;
 		history = session.parentHistory;
 		chat = session.parentChat;
@@ -5812,6 +5819,8 @@
 
 		if (filesystemAttachment && (!res || res.error))
 			throw new Error('File request failed. Retry from the message or queue.');
+		// The user left this chat (an aside return, or another navigation) while the request was in flight.
+		if ($chatId !== _chatId) return res;
 		const placeholderIds = (messageIdsList ?? [{ message_id: responseMessageId }]).map(
 			({ message_id }) => message_id
 		);
