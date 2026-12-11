@@ -1,0 +1,12 @@
+---
+description: 本仓库子任务只用 Grok 4.6 或 Grok 4.7
+alwaysApply: true
+---
+
+# 子任务模型
+
+在本仓库派生子任务（Task / 子 agent）时，`model` 只能是 Grok 4.7 或 Grok 4.6 系列，例如 `grok-4.7-medium`、`grok-4.7-high`、`cursor-grok-4.6-medium`。
+
+优先 Grok 4.7。用户当次明确说可以用其他模型时，才用其他模型。
+
+只在打开本仓库时生效。不要改用户级规则或其他仓库。本会话里若同时加载了指向其他模型的全局角色默认，派生子任务时仍用上面的 Grok 型号。
