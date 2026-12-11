@@ -116,4 +116,22 @@
 
 pr-cwd 的已连接机器文件夹原先连不上，因为 `data.machine_id` 是 `bench-machine`，而 `machines.connections` 里没有它。当时唯一在线的连接是 `m_b13b8cc1`，名字 This computer，`url` 是 `local://m_b13b8cc1`。文件夹已改绑到这台机器。保存时本机目录被收成 shell 的物理路径，`data.working_directory` 从 `/tmp/owui-cwd-machine` 变成 `/private/tmp/owui-cwd-machine`。侧边栏现在显示 This computer。在该文件夹里新开的终端进程 77021 的当前目录是 `/private/tmp/owui-cwd-machine`，与文件夹的 `data.working_directory` 相同。旧对话 `02c59e99-6bfd-4c33-b0c8-49103a279c48` 的 `chat.machine_id` 仍是 `bench-machine`，打开它时机器按钮仍是「不可用的机器」。这次核对没有为了让终端通过而改产品代码。随后本机机器的文件浏览改为 filesystem，选择目录的对话框可以离开启动目录 `backend`。远程机器仍用各自的主目录。新建对话的 `working_directory` 已经等于文件夹路径。保存请求数的交替 5 轮已经做完。普通消息 `SC-ALT-N-1` 到 `SC-ALT-N-5` 的助手行都是 `done=1`、内容 `ok`。旁路 `SC-ALT-A-1` 到 `SC-ALT-A-5` 的原文只在旁路记录里，父对话消息表是 0 条。返回后发送框没有停在「停止」。
 
-侧边记录是一条普通对话，聊天 JSON 里有 `aside_parent_id`。同一父对话的下一次旁路会改写这条记录的当前链。
+侧边记录是一条普通对话，聊天 JSON 里有 `aside_parent_id`。
+
+`persistAside` 在已有 `recordId` 时调用 `updateChatById`，写入的 `history` 是这次旁路会话的 `asideHistory`。`beginAside` 把会话历史重置成 `{ messages: {}, currentId: null }`，所以这次写入的历史里只有新的一轮。`messages` 是 `createMessagesList(asideHistory, asideHistory.currentId)`，也只含这一轮。`update_chat_by_id` 用 `merge_history` 合并消息表，`currentId` 取这次传入的值。旧消息留在表里。新消息的 `parentId` 是空，不挂到上一条的 `childrenIds`。
+
+记录 `3b1cd4dc-d1fb-4558-aaff-176269a0f910` 在 13:48 已被删除，已提交的 `chat` 表里没有这行。下面的图来自同一库 `webui.db-wal` 里删除前的最后一页。父对话是 `a7bd1c71-c652-4911-9aff-1943ab526097`。当时 `current_message_id` 是 `01d376c8-fdbe-4542-b0b2-b2575090457a`。
+
+| 句子 | 消息 id | parentId | childrenIds |
+|---|---|---|---|
+| SC-ALT-A-1 | `32e58937-02ff-48d3-927f-980c9c2dbfd1` | 空 | 空 |
+| SC-ALT-A-2 | `ee25cad0-a56c-4152-a19c-500aed78bd01` | 空 | 空 |
+| SC-ALT-A-3 | `85173157-8ae4-4ff7-b312-527d10ad34f5` | 空 | 空 |
+| SC-ALT-A-4 | `c6ff5b4e-1b49-4ab0-8e75-872119cae1c0` | 空 | 空 |
+| SC-ALT-A-5 | `01d376c8-fdbe-4542-b0b2-b2575090457a` | 空 | 空 |
+
+从 `currentId` 沿 `parentId` 往上，只有 SC-ALT-A-5。A-1 到 A-4 是另外四条根，不在这条链上。同一条记录上还有更早的根，`ok SC-A-2`、`ok SC-LATE`、`ok SC-STUCK`，同样是 `parentId` 为空。第二次写入是换掉 `currentId` 所在的那条链，不是在同一条链上追加。
+
+浏览器 `localStorage` 键 `aside:a7bd1c71-c652-4911-9aff-1943ab526097` 的值仍是 `3b1cd4dc-d1fb-4558-aaff-176269a0f910`。父对话和这条记录都已不在库里，打开 `/c/3b1cd4dc-d1fb-4558-aaff-176269a0f910` 会回到首页，页面上看不到这五句。
+
+这五行已经能判定，没有再复制记录去写。第二次旁路应该另开一条记录，还是继续改写这一条，这里不选。
