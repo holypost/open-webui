@@ -47,7 +47,6 @@ python3.12 -m venv .venv
 安装前端依赖。
 
 ```bash
-nvm use 22.23.4
 pnpm install
 ```
 
@@ -61,10 +60,9 @@ pnpm install
 ./backend/dev.sh
 ```
 
-终端 2 启动前端。需要 Node 22。`pnpm dev` 会拉 pyodide 并在 6173 启动 Vite。
+终端 2 启动前端。需要 Node 18.13 或更高。`pnpm dev` 会拉 pyodide 并在 6173 启动 Vite。
 
 ```bash
-nvm use 22.23.4
 pnpm dev
 ```
 
@@ -150,7 +148,6 @@ curl -sf -H "Authorization: Bearer $WEBUI_TOKEN" \
 在仓库根目录构建前端静态资源。Node 需要较大堆内存。产物供后端在生产模式一并提供。
 
 ```bash
-nvm use 22.23.4
 pnpm build
 ```
 
