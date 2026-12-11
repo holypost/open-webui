@@ -5,7 +5,7 @@ import { resolveThirdPartyNotices } from './scripts/third-party-notices.js';
 
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 
-const backendTarget = process.env.WEBUI_BACKEND_URL || 'http://localhost:8080';
+const backendTarget = process.env.WEBUI_BACKEND_URL || 'http://localhost:9090';
 const buildInfo = resolveBuildInfo();
 
 const { notices, licensesText } = await resolveThirdPartyNotices();
@@ -67,6 +67,7 @@ export default defineConfig({
 		esbuildOptions: { target: 'es2022' }
 	},
 	server: {
+		port: 6173,
 		proxy: {
 			'/api': {
 				target: backendTarget,
