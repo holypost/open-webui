@@ -114,6 +114,6 @@
 
 三条里，新建对话耗时和文件夹列表体积已经量过。回到主对话时的保存请求数在交替 5 轮里中位数是 0，范围是 0。`POST /api/v1/chats/new` 的中位数差是 0.02ms，没有越过 50ms。文件夹列表没有带出子对话 history 或正文。
 
-pr-cwd 的已连接机器文件夹现在显示不可用，所以那台机器上的终端没有打开。新建对话的 `working_directory` 已经等于文件夹路径。保存请求数的交替 5 轮已经做完。普通消息 `SC-ALT-N-1` 到 `SC-ALT-N-5` 的助手行都是 `done=1`、内容 `ok`。旁路 `SC-ALT-A-1` 到 `SC-ALT-A-5` 的原文只在旁路记录里，父对话消息表是 0 条。返回后发送框没有停在「停止」。
+pr-cwd 的已连接机器文件夹原先连不上，因为 `data.machine_id` 是 `bench-machine`，而 `machines.connections` 里没有它。当时唯一在线的连接是 `m_b13b8cc1`，名字 This computer，`url` 是 `local://m_b13b8cc1`。文件夹已改绑到这台机器。保存时本机目录被收成 shell 的物理路径，`data.working_directory` 从 `/tmp/owui-cwd-machine` 变成 `/private/tmp/owui-cwd-machine`。侧边栏现在显示 This computer。在该文件夹里新开的终端进程 77021 的当前目录是 `/private/tmp/owui-cwd-machine`，与文件夹的 `data.working_directory` 相同。旧对话 `02c59e99-6bfd-4c33-b0c8-49103a279c48` 的 `chat.machine_id` 仍是 `bench-machine`，打开它时机器按钮仍是「不可用的机器」。这次核对没有为了让终端通过而改产品代码。随后本机机器的文件浏览改为 filesystem，选择目录的对话框可以离开启动目录 `backend`。远程机器仍用各自的主目录。新建对话的 `working_directory` 已经等于文件夹路径。保存请求数的交替 5 轮已经做完。普通消息 `SC-ALT-N-1` 到 `SC-ALT-N-5` 的助手行都是 `done=1`、内容 `ok`。旁路 `SC-ALT-A-1` 到 `SC-ALT-A-5` 的原文只在旁路记录里，父对话消息表是 0 条。返回后发送框没有停在「停止」。
 
 侧边记录是一条普通对话，聊天 JSON 里有 `aside_parent_id`。同一父对话的下一次旁路会改写这条记录的当前链。

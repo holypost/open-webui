@@ -172,13 +172,14 @@ async def run_bootstrap(
     start_dir: str = '',
     flags: str = '',
     install: str = '',
+    file_browser_root: str = '',
 ) -> tuple[str, str, str | None]:
     """Install or upgrade Open Terminal and start it. Returns (install root, installed version, warning).
 
     `install` (see install_args) also runs `open-terminal install-deps`. When that fails the
     machine is still set up, with a warning.
     """
-    settings = {'START_DIR': start_dir, 'FLAGS': flags, 'DEPS': install}
+    settings = {'START_DIR': start_dir, 'FLAGS': flags, 'DEPS': install, 'FILE_BROWSER_ROOT': file_browser_root}
     script = ''.join(f'{name}={shlex.quote(value)}\n' for name, value in settings.items()) + render(
         BOOTSTRAP,
         ID=machine_id,
@@ -505,7 +506,15 @@ async def provision(
         machine = existing or ({'id': machine_id, 'local': {}} if is_local else {'id': machine_id, 'ssh': target})
         async with await open_host(machine) as host:
             root, installed, warning = await run_bootstrap(
-                host, machine_id, api_key, step, requested, start_dir, flags, install_args(deps, packages)
+                host,
+                machine_id,
+                api_key,
+                step,
+                requested,
+                start_dir,
+                flags,
+                install_args(deps, packages),
+                'filesystem' if is_local else '',
             )
             transport = await host.transport(root)
 
@@ -564,7 +573,15 @@ async def configure(machine_id: str, start_dir: str, flags: str):
     await tunnels.drop(machine_id)
     async with await open_host(machine) as host:
         try:
-            await apply(host, machine_id, machine['key'], on_step, start_dir=start_dir, flags=flags)
+            await apply(
+                host,
+                machine_id,
+                machine['key'],
+                on_step,
+                start_dir=start_dir,
+                flags=flags,
+                file_browser_root='filesystem' if kind(machine) == 'local' else '',
+            )
         except MachineError:  # a wrong flag keeps Open Terminal from starting: go back to what worked
             with suppress(Exception):
                 await apply(
@@ -574,6 +591,7 @@ async def configure(machine_id: str, start_dir: str, flags: str):
                     on_step,
                     start_dir=current.get('start_dir') or '',
                     flags=current.get('flags') or '',
+                    file_browser_root='filesystem' if kind(machine) == 'local' else '',
                 )
             raise
     await update_state(machine_id, start_dir=start_dir, flags=flags)

@@ -1,13 +1,14 @@
 # Run by utils/machines/managed.py on stdin, over SSH or on this computer. Tokens (__OPEN_WEBUI_*__) are
 # validated before rendering; START_DIR (where sessions start, empty for home), FLAGS (extra, shell-quoted
 # `open-terminal run` flags) and DEPS (arguments for `open-terminal install-deps`, empty for none) are set
-# on the lines above.
+# on the lines above. FILE_BROWSER_ROOT is empty, or "filesystem" so a local machine can leave its start directory.
 # Output lines starting with OPEN_WEBUI: drive the progress UI; everything else is log.
 set -eu
 ROOT="${OPEN_WEBUI_MACHINES_DIR:-$HOME/.open-webui}/__OPEN_WEBUI_ID__"
 START_DIR="${START_DIR:-}"
 FLAGS="${FLAGS:-}"
 DEPS="${DEPS:-}"
+FILE_BROWSER_ROOT="${FILE_BROWSER_ROOT:-}"
 VERSION="__OPEN_WEBUI_VERSION__"
 
 echo "OPEN_WEBUI:step:detect"
@@ -89,6 +90,8 @@ if [ -z "$(ours)" ]; then               # nothing running: launch (a running ser
   START_DIR="$(cat "$ROOT/start_dir" 2>/dev/null || true)"
   cd "${START_DIR:-$HOME}" 2>/dev/null || cd "$HOME"
   eval "set -- $(cat "$ROOT/flags" 2>/dev/null || true)"
+  ROOT_MODE="$(cat "$ROOT/file_browser_root" 2>/dev/null || true)"
+  if [ -n "$ROOT_MODE" ]; then export OPEN_TERMINAL_FILE_BROWSER_ROOT="$ROOT_MODE"; fi
   OPEN_TERMINAL_API_KEY_FILE="$ROOT/api-key" nohup "$ROOT/bin/open-terminal" run \
     --ipc "$SOCK" "$@" >>"$ROOT/server.log" 2>&1 </dev/null &
   PID=$!
@@ -120,6 +123,10 @@ fi
 if [ "$(cat "$ROOT/flags" 2>/dev/null || true)" != "$FLAGS" ]; then
   printf '%s' "$FLAGS" > "$ROOT/flags"
   "$ROOT/stop.sh"   # start.sh below brings it up with the new flags
+fi
+if [ "$(cat "$ROOT/file_browser_root" 2>/dev/null || true)" != "$FILE_BROWSER_ROOT" ]; then
+  printf '%s' "$FILE_BROWSER_ROOT" > "$ROOT/file_browser_root"
+  "$ROOT/stop.sh"
 fi
 
 echo "OPEN_WEBUI:step:start"
