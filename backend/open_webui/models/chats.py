@@ -192,6 +192,10 @@ def chat_list_order(sort_by: str = 'updated_at', sort_dir: str = 'desc', user_id
     return unread.desc(), Chat.updated_at.desc(), Chat.id
 
 
+def without_sidebar_parent():
+    return Chat.meta['sidebar_parent_id'].as_string().is_(None)
+
+
 class Chat(Base):  # database table mapping for chat entity
     __tablename__ = 'chat'
 
@@ -318,6 +322,8 @@ class ChatForm(BaseModel):
     variables: dict | None = None
     folder_id: str | None = None
     task_id: str | None = None
+    # User-visible child of a chat. Not meta.internal and not meta.parent_chat_id.
+    sidebar_parent_id: str | None = None
 
 
 class ChatImportForm(ChatForm):
@@ -375,6 +381,7 @@ class ChatTitleIdResponse(BaseModel):
     updated_at: int
     created_at: int
     last_read_at: int | None = None
+    sidebar_parent_id: str | None = None
     snippet: str | None = None
     active: bool = False
     pending_approval: bool = False
@@ -2449,6 +2456,41 @@ class ChatTable:
             bodies = await self._search_bodies(session, Chat.id.in_(ids), Chat.user_id == user_id)
             return {id: chat_search_snippet(body, search_text) for id, body in bodies.items()}
 
+    async def get_sidebar_children(
+        self,
+        folder_id: str,
+        parent_ids: list[str],
+        user_id: str | None = None,
+        db: AsyncSession | None = None,
+    ) -> list:
+        # List rows only. History stays off this query.
+        if not parent_ids:
+            return []
+        async with get_async_db_context(db) as session:
+            stmt = (
+                select(
+                    Chat.id,
+                    Chat.title,
+                    Chat.user_id,
+                    Chat.updated_at,
+                    Chat.created_at,
+                    Chat.last_read_at,
+                    Chat.meta['sidebar_parent_id'].as_string(),
+                )
+                .where(
+                    Chat.folder_id == folder_id,
+                    Chat.archived.is_(False),
+                    or_(Chat.pinned == False, Chat.pinned == None),
+                    Chat.meta['internal'].as_boolean().is_not(True),
+                    Chat.meta['sidebar_parent_id'].as_string().in_(parent_ids),
+                )
+                .order_by(Chat.created_at.asc(), Chat.id)
+            )
+            if user_id is not None:
+                stmt = stmt.where(Chat.user_id == user_id)
+            result = await session.execute(stmt)
+            return list(result.all())
+
     async def get_chats_by_folder_id_and_user_id(
         self,
         folder_id: str,
@@ -2466,6 +2508,7 @@ class ChatTable:
                 .filter(or_(Chat.pinned == False, Chat.pinned == None))
                 .filter_by(archived=False)
                 .where(Chat.meta['internal'].as_boolean().is_not(True))
+                .where(without_sidebar_parent())
             )
             stmt = stmt.order_by(*chat_list_order(sort_by, sort_dir))
 
@@ -2476,7 +2519,7 @@ class ChatTable:
 
             result = await session.execute(stmt)
             all_chats = result.all()
-            return [
+            rows = [
                 ChatTitleIdResponse.model_validate(
                     {
                         'id': chat[0],
@@ -2488,6 +2531,21 @@ class ChatTable:
                 )
                 for chat in all_chats
             ]
+            children = await self.get_sidebar_children(folder_id, [chat.id for chat in rows], user_id=user_id, db=db)
+            rows.extend(
+                ChatTitleIdResponse.model_validate(
+                    {
+                        'id': child[0],
+                        'title': child[1],
+                        'updated_at': child[3],
+                        'created_at': child[4],
+                        'last_read_at': child[5],
+                        'sidebar_parent_id': child[6],
+                    }
+                )
+                for child in children
+            )
+            return rows
 
     async def get_all_chats_by_folder_id(
         self,
@@ -2507,6 +2565,7 @@ class ChatTable:
                 .filter(or_(Chat.pinned == False, Chat.pinned == None))
                 .filter_by(archived=False)
                 .where(Chat.meta['internal'].as_boolean().is_not(True))
+                .where(without_sidebar_parent())
             )
             stmt = stmt.order_by(*chat_list_order(sort_by, sort_dir, unread_for_user_id))
 
@@ -2517,7 +2576,7 @@ class ChatTable:
 
             result = await session.execute(stmt)
             all_chats = result.all()
-            return [
+            rows = [
                 {
                     'id': chat[0],
                     'title': chat[1],
@@ -2528,6 +2587,20 @@ class ChatTable:
                 }
                 for chat in all_chats
             ]
+            children = await self.get_sidebar_children(folder_id, [chat['id'] for chat in rows], db=db)
+            rows.extend(
+                {
+                    'id': child[0],
+                    'title': child[1],
+                    'user_id': child[2],
+                    'updated_at': child[3],
+                    'created_at': child[4],
+                    'last_read_at': child[5],
+                    'sidebar_parent_id': child[6],
+                }
+                for child in children
+            )
+            return rows
 
     async def get_participant_ids_by_chat_ids(
         self, chat_ids: list[str], db: AsyncSession | None = None
@@ -2861,6 +2934,7 @@ class ChatTable:
                 .filter(or_(Chat.pinned == False, Chat.pinned == None))
                 .filter_by(archived=False)
                 .where(Chat.meta['internal'].as_boolean().is_not(True))
+                .where(without_sidebar_parent())
             )
             result = await session.execute(stmt)
             return result.scalar_one()

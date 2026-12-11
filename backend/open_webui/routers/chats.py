@@ -927,6 +927,18 @@ async def create_new_chat(
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    sidebar_parent_id = (form_data.sidebar_parent_id or '').strip()
+    sidebar_meta = None
+    if sidebar_parent_id:
+        parent = await Chats.get_chat_by_id_and_user_id(sidebar_parent_id, user.id, db=db)
+        parent_meta = parent.meta if parent is not None and isinstance(parent.meta, dict) else {}
+        if parent is None or parent_meta.get('internal') or parent_meta.get('sidebar_parent_id'):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
+        form_data.folder_id = parent.folder_id
+        parent_chat = parent.chat if isinstance(parent.chat, dict) else {}
+        if parent_chat.get('machine_id') and not form_data.chat.get('machine_id'):
+            form_data.chat['machine_id'] = parent_chat['machine_id']
+        sidebar_meta = {'sidebar_parent_id': parent.id}
     if form_data.folder_id is not None and not await has_folder_write_access(user.id, form_data.folder_id, db=db):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -952,7 +964,9 @@ async def create_new_chat(
 
     try:
         set_message_authors(form_data.chat, user)
-        chat = await Chats.insert_new_chat(str(uuid4()), user.id, form_data, db=db)
+        chat = await Chats.insert_new_chat(
+            str(uuid4()), user.id, form_data, db=db, internal_meta=sidebar_meta
+        )
         await publish_event(
             request,
             EVENTS.CHAT_CREATED,

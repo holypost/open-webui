@@ -1136,7 +1136,7 @@
 
 					{#if (chats ?? []).length > 0}
 						<div role="list">
-							{#each chats ?? [] as chat (chat.id)}
+							{#each (chats ?? []).filter((chat) => !chat.sidebar_parent_id) as chat (chat.id)}
 								<div role="listitem">
 									<ChatItem
 										id={chat.id}
@@ -1149,6 +1149,9 @@
 										pendingApproval={chat.pending_approval ?? false}
 										ownerName={chat.owner_name ?? null}
 										participants={chat.participants ?? []}
+										childChats={(chats ?? []).filter(
+											(child) => child.sidebar_parent_id === chat.id
+										)}
 										ownerUserId={folders[folderId]?.showOwnerInfo ||
 										folders[folderId]?.shared ||
 										chat.user_id !== $user?.id

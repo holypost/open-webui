@@ -204,7 +204,9 @@ export function loadFolderChatPage(
 				...result,
 				total: result.total ?? result.chats.length,
 				has_more:
-					result.has_more ?? result.chats.length === (query.workspace ? FOLDER_PAGE_SIZE : 10),
+					result.has_more ??
+					result.chats.filter((chat) => !chat.sidebar_parent_id).length ===
+						(query.workspace ? FOLDER_PAGE_SIZE : 10),
 				dirty: false
 			};
 		},

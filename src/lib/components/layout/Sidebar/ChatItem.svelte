@@ -22,6 +22,7 @@
 	import relativeTime from 'dayjs/plugin/relativeTime';
 	import type { ChatParticipant } from '$lib/apis/folders';
 	import { goto, invalidate, invalidateAll } from '$app/navigation';
+	import { browser } from '$app/environment';
 	import { navigating, page } from '$app/stores';
 	import { onMount, getContext, createEventDispatcher, tick } from 'svelte';
 	import { LinkPreview } from 'bits-ui';
@@ -30,6 +31,7 @@
 	import {
 		archiveChatById,
 		cloneChatById,
+		createNewChat,
 		deleteChatById,
 		getAllTags,
 		getChatById,
@@ -53,7 +55,7 @@
 		settings,
 		user
 	} from '$lib/stores';
-	import { refreshSidebar, setChatTitle } from '$lib/stores/chatList';
+	import { refreshFolderChatLists, refreshSidebar, setChatTitle } from '$lib/stores/chatList';
 	import { updateFolderChatLists } from '$lib/stores/folderStates';
 	import { getCachedChat, pendingChatRequest, requestChat } from '$lib/stores/chatCache';
 	import { closeChatTabs } from '$lib/stores/chatViewStates';
@@ -67,6 +69,8 @@
 	import ChatHoverPreview from './ChatHoverPreview.svelte';
 	import ChatParticipants from '$lib/components/common/ChatParticipants.svelte';
 	import ChatIcon from './icons/Chat.svelte';
+	import ChevronDown from './icons/ChevronDown.svelte';
+	import ChevronRight from './icons/ChevronRight.svelte';
 	import MoreHorizontalIcon from './icons/MoreHorizontal.svelte';
 	import SparklesIcon from './icons/Sparkles.svelte';
 	import ArchiveBoxIcon from '$lib/components/icons/ArchiveBox.svelte';
@@ -117,6 +121,61 @@
 	export let ownerName: string | null = null;
 	export let ownerUserId: string | null = null;
 	export let participants: ChatParticipant[] = [];
+	export let childChats: {
+		id: string;
+		title: string;
+		sidebar_parent_id?: string | null;
+		created_at?: number;
+		updated_at?: number;
+		last_read_at?: number | null;
+		active?: boolean;
+		pending_approval?: boolean;
+		owner_name?: string | null;
+		participants?: ChatParticipant[];
+		user_id?: string;
+	}[] = [];
+	export let sidebarParentId: string | null = null;
+
+	const childCollapseKey = (chatId: string) => `sidebar-child-collapsed:${chatId}`;
+	let childrenCollapsed = false;
+	$: if (browser && id) childrenCollapsed = localStorage.getItem(childCollapseKey(id)) === '1';
+
+	const toggleChildren = (event: MouseEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+		childrenCollapsed = !childrenCollapsed;
+		localStorage.setItem(childCollapseKey(id), childrenCollapsed ? '1' : '0');
+	};
+
+	const newChildHandler = async () => {
+		const created = await createNewChat(
+			localStorage.token,
+			{
+				title: $i18n.t('New Chat'),
+				models: [],
+				history: { messages: {}, currentId: null },
+				messages: [],
+				timestamp: Date.now()
+			},
+			folderId,
+			null,
+			null,
+			id
+		).catch((error) => {
+			toast.error(`${error}`);
+			return null;
+		});
+		if (!created?.id) return;
+		childrenCollapsed = false;
+		localStorage.setItem(childCollapseKey(id), '0');
+		if (folderId) await refreshFolderChatLists(folderId);
+		if (folderId && $selectedFolder?.id === folderId && !$mobile) {
+			chatTabRequest.set({ folderId, chatId: created.id });
+		} else {
+			await goto(`/c/${created.id}`);
+			if ($mobile) showSidebar.set(false);
+		}
+	};
 	export let onReadStateChange: (data: Record<string, unknown>) => void = () => {};
 
 	export let onDragEnd = () => {};
@@ -787,6 +846,21 @@
 		</div>
 	{:else}
 		<div id="sidebar-chat-item" class={chatItemClass}>
+			{#if childChats.length > 0}
+				<button
+					type="button"
+					class="me-1 flex size-4 shrink-0 items-center justify-center self-center"
+					aria-expanded={!childrenCollapsed}
+					aria-label={childrenCollapsed ? $i18n.t('Expand') : $i18n.t('Collapse')}
+					on:click={toggleChildren}
+				>
+					{#if childrenCollapsed}
+						<ChevronRight className="size-3" strokeWidth="2" />
+					{:else}
+						<ChevronDown className="size-3" strokeWidth="2" />
+					{/if}
+				</button>
+			{/if}
 			{#if selecting}
 				<button
 					type="button"
@@ -944,6 +1018,7 @@
 						cloneChatHandler={() => {
 							cloneChatHandler(id);
 						}}
+						newChildHandler={!readonly && !sidebarParentId ? newChildHandler : null}
 						shareHandler={() => {
 							showShareChatModal = true;
 						}}
@@ -984,6 +1059,32 @@
 					</ChatMenu>
 				</div>
 			{/if}
+		</div>
+	{/if}
+	{#if childChats.length > 0 && !childrenCollapsed}
+		<div class="ps-4">
+			{#each childChats as child (child.id)}
+				<svelte:self
+					id={child.id}
+					title={child.title}
+					{folderId}
+					createdAt={child.created_at ?? null}
+					updatedAt={child.updated_at ?? null}
+					lastReadAt={child.last_read_at ?? null}
+					active={child.active ?? false}
+					pendingApproval={child.pending_approval ?? false}
+					ownerName={child.owner_name ?? null}
+					participants={child.participants ?? []}
+					ownerUserId={child.user_id && child.user_id !== $user?.id ? child.user_id : ownerUserId}
+					readonly={child.user_id ? child.user_id !== $user?.id : readonly}
+					{canMove}
+					{canRename}
+					sidebarParentId={child.sidebar_parent_id ?? id}
+					{shiftKey}
+					{onReadStateChange}
+					on:change
+				/>
+			{/each}
 		</div>
 	{/if}
 </div>

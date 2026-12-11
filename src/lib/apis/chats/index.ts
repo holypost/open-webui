@@ -72,7 +72,8 @@ export const createNewChat = async (
 	folderId: string | null,
 	variables: object | null = null,
 	// The task the chat is started from; it must be in the same folder.
-	taskId: string | null = null
+	taskId: string | null = null,
+	sidebarParentId: string | null = null
 ) => {
 	let error = null;
 
@@ -87,7 +88,8 @@ export const createNewChat = async (
 			chat: chat,
 			...(variables !== null ? { variables } : {}),
 			folder_id: folderId ?? null,
-			...(taskId ? { task_id: taskId } : {})
+			...(taskId ? { task_id: taskId } : {}),
+			...(sidebarParentId ? { sidebar_parent_id: sidebarParentId } : {})
 		})
 	})
 		.then(async (res) => {
